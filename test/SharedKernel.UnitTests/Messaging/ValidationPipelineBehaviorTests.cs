@@ -81,4 +81,26 @@ public class ValidationPipelineBehaviorTests
         // Assert
         result.Value.Should().Be(new Success<int>(123));
     }
+
+    [Fact]
+    public async Task Handle_Should_InvokeNext_WhenNoValidatorsExist()
+    {
+        // Arrange
+        var behavior = new ValidationPipelineBehavior<TestCommand, Result>([]);
+        var nextCalled = false;
+
+        // Act
+        var result = await behavior.Handle(
+            new TestCommand(string.Empty),
+            _ =>
+            {
+                nextCalled = true;
+                return Task.FromResult(Result.Success());
+            },
+            CancellationToken.None);
+
+        // Assert
+        nextCalled.Should().BeTrue();
+        result.Value.Should().Be(Success.Instance);
+    }
 }

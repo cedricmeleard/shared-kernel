@@ -24,4 +24,20 @@ public class InMemoryMessageBusTests
         itemRead.Should().Be(integrationEvent);
         ((TestIntegrationEvent)itemRead).Payload.Should().Be("Hello Channel");
     }
+
+    [Fact]
+    public async Task ExplicitInterfacePublishAsync_Should_WriteIntegrationEventToChannel()
+    {
+        // Arrange
+        var concreteBus = new InMemoryMessageBus();
+        IMessageBus messageBus = concreteBus;
+        var integrationEvent = new TestIntegrationEvent("Explicit Interface");
+
+        // Act
+        await messageBus.PublishAsync(integrationEvent);
+
+        // Assert
+        var itemRead = await concreteBus.Reader.ReadAsync();
+        itemRead.Should().Be(integrationEvent);
+    }
 }
