@@ -89,6 +89,94 @@ public class ResultRopCombinatorsTests
     #region Tap
 
     [Fact]
+    public void Tap_NonGeneric_Sync_Should_ExecuteOnlyOnSuccess_AndReturnOriginalResult()
+    {
+        var executed = false;
+        var calledOnFailure = false;
+
+        var ok = Result.Success().Tap(() => executed = true);
+        var err = Result.Failure(InitialError).Tap(() => calledOnFailure = true);
+
+        executed.Should().BeTrue();
+        ok.Value.Should().Be(Success.Instance);
+        calledOnFailure.Should().BeFalse();
+        err.Value.Should().Be(InitialError);
+    }
+
+    [Fact]
+    public async Task Tap_NonGeneric_AsyncOverloads_Should_ExecuteOnlyOnSuccess()
+    {
+        var log = new List<string>();
+
+        var r1 = await Result.Success().Tap(async () =>
+        {
+            await Task.Yield();
+            log.Add("sync-to-async");
+        });
+        var e1 = await Result.Failure(InitialError).Tap(async () =>
+        {
+            await Task.Yield();
+            log.Add("fail-sync-to-async");
+        });
+
+        var r2 = await Task.FromResult(Result.Success()).Tap(() => log.Add("task-to-sync"));
+        var e2 = await Task.FromResult(Result.Failure(InitialError)).Tap(() => log.Add("fail-task-to-sync"));
+
+        var r3 = await Task.FromResult(Result.Success()).Tap(async () =>
+        {
+            await Task.Yield();
+            log.Add("task-to-async");
+        });
+        var e3 = await Task.FromResult(Result.Failure(InitialError)).Tap(async () =>
+        {
+            await Task.Yield();
+            log.Add("fail-task-to-async");
+        });
+
+        log.Should().Equal("sync-to-async", "task-to-sync", "task-to-async");
+        r1.Value.Should().Be(Success.Instance);
+        e1.Value.Should().Be(InitialError);
+        r2.Value.Should().Be(Success.Instance);
+        e2.Value.Should().Be(InitialError);
+        r3.Value.Should().Be(Success.Instance);
+        e3.Value.Should().Be(InitialError);
+    }
+
+    [Fact]
+    public async Task Tap_NonGeneric_Should_PreferFuncTaskOverAction_WhenDelegateReturnsTaskOfT()
+    {
+        var completedCount = 0;
+
+        async Task<int> ReturnTaskIntAsync()
+        {
+            await Task.Yield();
+            completedCount++;
+            return 1;
+        }
+
+        var r1 = await Result.Success().Tap(() => ReturnTaskIntAsync());
+        completedCount.Should().Be(1);
+        r1.Value.Should().Be(Success.Instance);
+
+        var r2 = await Task.FromResult(Result.Success()).Tap(() => ReturnTaskIntAsync());
+        completedCount.Should().Be(2);
+        r2.Value.Should().Be(Success.Instance);
+    }
+
+    [Fact]
+    public async Task Tap_NonGeneric_Should_Throw_WhenUninitialized()
+    {
+        Result uninit = default;
+
+        var syncAct = () => uninit.Tap(() => { });
+        syncAct.Should().Throw<InvalidOperationException>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => uninit.Tap(() => Task.CompletedTask));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Task.FromResult(uninit).Tap(() => { }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Task.FromResult(uninit).Tap(() => Task.CompletedTask));
+    }
+
+    [Fact]
     public void Tap_Sync_Should_ExecuteOnlyOnSuccess_AndReturnOriginalResult()
     {
         var captured = 0;
@@ -330,6 +418,46 @@ public class ResultRopCombinatorsTests
 
         steps.Should().Equal("bind-1", "ensure");
         output.Should().Be($"err:{ValidationError.Code}");
+    }
+
+    [Fact]
+    public async Task Pipeline_NonGeneric_Should_ExecuteTapStepsOnSuccess_AndShortCircuitOnFailure()
+    {
+        var steps = new List<string>();
+
+        var ok = await Task.FromResult(Result.Success(10))
+            .Bind(v =>
+            {
+                steps.Add($"bind:{v}");
+                return Result.Success();
+            })
+            .Tap(async () =>
+            {
+                await Task.Yield();
+                steps.Add("tap-async");
+            })
+            .Tap(() => steps.Add("tap-sync"));
+
+        ok.Value.Should().Be(Success.Instance);
+        steps.Should().Equal("bind:10", "tap-async", "tap-sync");
+
+        var failSteps = new List<string>();
+
+        var err = await Task.FromResult(Result.Failure<int>(InitialError))
+            .Bind(v =>
+            {
+                failSteps.Add($"bind:{v}");
+                return Result.Success();
+            })
+            .Tap(async () =>
+            {
+                await Task.Yield();
+                failSteps.Add("tap-async");
+            })
+            .Tap(() => failSteps.Add("tap-sync"));
+
+        err.Value.Should().Be(InitialError);
+        failSteps.Should().BeEmpty();
     }
 
     #endregion

@@ -136,6 +136,32 @@ public static class ResultExtensions
 
     #region Tap
 
+    public static Result Tap(this Result result, Action action)
+    {
+        if (result is Success)
+            action();
+        else if (result is not Error)
+            throw new InvalidOperationException("Result is in an uninitialized state.");
+
+        return result;
+    }
+
+    public static async Task<Result> Tap(this Result result, Func<Task> action)
+    {
+        if (result is Success)
+            await action();
+        else if (result is not Error)
+            throw new InvalidOperationException("Result is in an uninitialized state.");
+
+        return result;
+    }
+
+    public static async Task<Result> Tap(this Task<Result> resultTask, Action action) =>
+        (await resultTask).Tap(action);
+
+    public static async Task<Result> Tap(this Task<Result> resultTask, Func<Task> action) =>
+        await (await resultTask).Tap(action);
+
     public static Result<TIn> Tap<TIn>(this Result<TIn> result, Action<TIn> action)
     {
         if (result is Success<TIn>(var value))
