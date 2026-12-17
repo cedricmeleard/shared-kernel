@@ -29,4 +29,4 @@ The `main` branch is protected and requires passing CI status checks (`build-and
    - **Default / `semver:patch`**: Increments the **PATCH** version (fixes, e.g. `1.1.0` ➔ `1.1.1`).
 4. When the PR is merged into `main`, GitHub Actions automatically:
    - Publishes `.nupkg` packages to **GitHub Packages**.
-   - Tags the merge commit (e.g. `v1.2.0`) and creates an official GitHub Release.
+   - Tags the merge commit (e.g. `v1.2.0`) and creates an official GitHub Release with an auto-generated changelog of committed changes.

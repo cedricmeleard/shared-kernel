@@ -31,6 +31,7 @@ jobs:
           git fetch --tags --force || true
           
           LATEST_TAG=$(git tag -l "v*" | sort -V | tail -n 1)
+          PREVIOUS_TAG="$LATEST_TAG"
           if [ -z "$LATEST_TAG" ]; then
             LATEST_TAG="v1.0.0"
           fi
@@ -66,6 +67,7 @@ jobs:
           echo "Calculated new version: $NEW_VERSION"
           
           echo "NEW_VERSION=$NEW_VERSION" >> $GITHUB_ENV
+          echo "PREVIOUS_TAG=$PREVIOUS_TAG" >> $GITHUB_ENV
           echo "new_version=$NEW_VERSION" >> $GITHUB_OUTPUT
 
       - name: Restore dependencies
@@ -80,6 +82,26 @@ jobs:
       - name: Pack NuGet Packages
         run: dotnet pack SharedKernel.slnx --configuration Release --output ./nupkgs -p:Version=${{ env.NEW_VERSION }}
 
+      - name: Generate Release Notes
+        shell: bash
+        env:
+          NEW_VERSION: ${{ env.NEW_VERSION }}
+          PREVIOUS_TAG: ${{ env.PREVIOUS_TAG }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 .github/scripts/generate-release-notes.py \
+            --new-version "$NEW_VERSION" \
+            --previous-tag "$PREVIOUS_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --nupkgs-dir "./nupkgs" \
+            --output "release-notes.md"
+          cat release-notes.md
+          {
+            echo "## Release v${NEW_VERSION} Notes Preview"
+            echo ""
+            cat release-notes.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Publish to GitHub Packages (main branch only)
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         run: dotnet nuget push "./nupkgs/*.nupkg" --source "https://nuget.pkg.github.com/cedricmeleard/index.json" --api-key ${{ secrets.GITHUB_TOKEN }} --skip-duplicate
@@ -93,4 +115,4 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag -a "v${{ env.NEW_VERSION }}" -m "Release v${{ env.NEW_VERSION }}"
           git push origin "v${{ env.NEW_VERSION }}"
-          gh release create "v${{ env.NEW_VERSION }}" ./nupkgs/*.nupkg --title "Release v${{ env.NEW_VERSION }}" --notes "Automated release of SharedKernel v${{ env.NEW_VERSION }}"
+          gh release create "v${{ env.NEW_VERSION }}" ./nupkgs/*.nupkg --title "Release v${{ env.NEW_VERSION }}" --notes-file release-notes.md
